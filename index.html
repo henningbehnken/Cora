@@ -5764,5 +5764,121 @@
       }
     })();
   </script>
+
+  <script>
+    // === CORA 1.1 PATCH: Abwärtskompatibler Import für CINDY PRO v3.35.0 ===
+
+    // 1. PR-Share-Code Decoder: akzeptiert jetzt CORA: UND CINDY:
+    window.decodePrCode = function (text) {
+      const m = String(text || '').match(/(?:CORA|CINDY):([A-Za-z0-9\-_]+)/i);
+      if (!m) return null;
+      try {
+        let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const data = JSON.parse(new TextDecoder().decode(bytes));
+        const name = String(data.n || '').trim().slice(0, 24);
+        const rounds = Math.max(0, Math.min(200, Math.round(Number(data.r) || 0)));
+        if (!name || !rounds) return null;
+        const bt = Number.isFinite(Number(data.t)) && Number(data.t) > 0 && Number(data.t) < 36000 ? Math.round(Number(data.t)) : null;
+        const date = (typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d)) ? data.d : localDateStr();
+        const weeklyRounds = Math.max(0, Math.min(2000, Math.round(Number(data.w) || 0)));
+        const streak = Math.max(0, Math.min(3650, Math.round(Number(data.s) || 0)));
+        const bestStreak = Math.max(0, Math.min(3650, Math.round(Number(data.bs) || 0)));
+        const streakMode = ['daily', 'eod', 'weekly'].includes(data.sm) ? data.sm : 'daily';
+        return { name, rounds, bestTime: bt, date, weeklyRounds, streak, bestStreak, streakMode };
+      } catch (e) {
+        return null;
+      }
+    };
+
+    // 2. Backup-Import: unterstützt CORA- und CINDY-PRO-Backups nahtlos
+    window.importBackup = function (event) {
+      const input = event?.target || event;
+      const file = input?.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          const list = Array.isArray(data) ? data : (Array.isArray(data && data.workouts) ? data.workouts : null);
+          if (!list) { showToast('Kein gültiges Backup'); return; }
+
+          const isCindyBackup = Boolean(data && (data.app === 'cindy-pro' || String(data.version || '').startsWith('3.')));
+
+          // Alte Cindy-Workouts sauber nach Cora-Schema migrieren
+          const clean = list.map((raw) => {
+            const w = sanitizeWorkout(raw);
+            if (!w) return null;
+            if (isCindyBackup && typeof w.title === 'string') {
+              w.title = w.title.replace(/\bCindy\b/gi, 'Cora');
+            }
+            if (!Array.isArray(w.exercises) || !w.exercises.length) {
+              w.exercises = CLASSIC_CORA_EXERCISES.map(x => ({ ...x }));
+              w.repsPerRound = 30;
+              w.workoutSignature = 'cora_classic';
+              w.isClassicCora = true;
+            }
+            return w;
+          }).filter(Boolean);
+
+          const existing = new Set(workouts.map(w => w.id));
+          const add = clean.filter(w => !existing.has(w.id));
+
+          const rawFriends = Array.isArray(data && data.friendPrs) ? data.friendPrs : [];
+          const cleanFriends = rawFriends.map(sanitizeFriendPr).filter(Boolean);
+          const friendsToAdd = cleanFriends.filter(f => {
+            const idx = friendPrs.findIndex(x => x.name.toLowerCase() === f.name.toLowerCase());
+            if (idx === -1) return true;
+            const cur = friendPrs[idx];
+            const isBetterPr = f.rounds > cur.rounds || (f.rounds === cur.rounds && (f.bestTime ?? Infinity) < (cur.bestTime ?? Infinity));
+            const isMoreStats = (f.weeklyRounds || 0) > (cur.weeklyRounds || 0) || (f.streak || 0) > (cur.streak || 0) || (f.bestStreak || 0) > (cur.bestStreak || 0);
+            return isBetterPr || isMoreStats;
+          });
+
+          const importedSettings = sanitizeImportedSettings(data && data.settings);
+          const hasSettings = Boolean(importedSettings && Object.keys(importedSettings).length > 0);
+          const impMeta = (data && data.appMeta && typeof data.appMeta === 'object') ? data.appMeta : null;
+
+          if (!add.length && !friendsToAdd.length && !hasSettings && !(impMeta && Array.isArray(impMeta.unlockedAchievements) && impMeta.unlockedAchievements.length)) {
+            showToast('Keine neuen Daten im Backup'); return;
+          }
+
+          pendingImportPayload = { workouts: add, friends: friendsToAdd, settings: importedSettings, appMeta: impMeta };
+          const parts = [];
+          if (add.length) parts.push(`${add.length} neue Session(s)`);
+          if (friendsToAdd.length) parts.push(`${friendsToAdd.length} Freunde-PR(s)`);
+          if (hasSettings) parts.push('Einstellungen & Profil (ohne Webhook/E-Mail)');
+
+          const sourceLabel = isCindyBackup ? 'CINDY PRO Backup' : 'CORA Backup';
+          const confirmText = document.getElementById('import-confirm-text');
+          if (confirmText) {
+            confirmText.textContent = `Aus ${sourceLabel} übernehmen: ${parts.join(', ')}. Bestehende Daten bleiben erhalten.`;
+          }
+          const modal = document.getElementById('import-confirm-modal');
+          if (modal) {
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
+            modal.style.pointerEvents = 'auto';
+          } else {
+            applyPendingImport();
+          }
+        } catch (e) {
+          console.error('Fehler beim Lesen des Backups:', e);
+          showToast('Backup konnte nicht gelesen werden');
+        } finally {
+          if (input && typeof input.value === 'string') input.value = '';
+        }
+      };
+      reader.onerror = () => {
+        showToast('Datei konnte nicht gelesen werden');
+        if (input && typeof input.value === 'string') input.value = '';
+      };
+      reader.readAsText(file);
+    };
+  </script>
+
 </body>
 </html>

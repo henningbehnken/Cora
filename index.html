@@ -4417,7 +4417,8 @@
       showToast('Backup exportiert (inkl. Freunde & Einstellungen)');
     }
     function importBackup(event) {
-      const file = event.target.files && event.target.files[0]; event.target.value = '';
+      const input = event?.target || event;
+      const file = input?.files && input.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
@@ -4442,81 +4443,144 @@
 
           const importedSettings = sanitizeImportedSettings(data && data.settings);
           const hasSettings = Boolean(importedSettings && Object.keys(importedSettings).length > 0);
+          const impMeta = (data && data.appMeta && typeof data.appMeta === 'object') ? data.appMeta : null;
 
-          if (!add.length && !friendsToAdd.length && !hasSettings) {
+          if (!add.length && !friendsToAdd.length && !hasSettings && !(impMeta && Array.isArray(impMeta.unlockedAchievements) && impMeta.unlockedAchievements.length)) {
             showToast('Keine neuen Daten im Backup'); return;
           }
-          pendingImportPayload = { workouts: add, friends: friendsToAdd, settings: importedSettings };
+          pendingImportPayload = { workouts: add, friends: friendsToAdd, settings: importedSettings, appMeta: impMeta };
           const parts = [];
           if (add.length) parts.push(`${add.length} neue Session(s)`);
           if (friendsToAdd.length) parts.push(`${friendsToAdd.length} Freunde-PR(s)`);
           if (hasSettings) parts.push('Einstellungen & Profil (ohne Webhook/E-Mail)');
-          document.getElementById('import-confirm-text').textContent = `Aus Backup übernehmen: ${parts.join(', ')}. Bestehende Daten bleiben erhalten.`;
-          document.getElementById('import-confirm-modal').classList.remove('hidden');
-        } catch (e) { showToast('Backup konnte nicht gelesen werden'); }
+          const confirmText = document.getElementById('import-confirm-text');
+          if (confirmText) {
+            confirmText.textContent = `Aus Backup übernehmen: ${parts.join(', ')}. Bestehende Daten bleiben erhalten.`;
+          }
+          const modal = document.getElementById('import-confirm-modal');
+          if (modal) {
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
+            modal.style.pointerEvents = 'auto';
+          } else {
+            applyPendingImport();
+          }
+        } catch (e) {
+          console.error('Fehler beim Lesen des Backups:', e);
+          showToast('Backup konnte nicht gelesen werden');
+        } finally {
+          if (input && typeof input.value === 'string') {
+            input.value = '';
+          }
+        }
+      };
+      reader.onerror = () => {
+        showToast('Datei konnte nicht gelesen werden');
+        if (input && typeof input.value === 'string') input.value = '';
       };
       reader.readAsText(file);
     }
     function cancelImportBackup() {
       pendingImportPayload = null;
-      document.getElementById('import-confirm-modal').classList.add('hidden');
+      const modal = document.getElementById('import-confirm-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+      }
     }
-    function applyPendingImport() {
+    async function applyPendingImport() {
       if (!pendingImportPayload) return;
-      const { workouts: addW, friends: addF, settings: impS, appMeta: impMeta } = pendingImportPayload;
-      let changed = false;
-      if (impMeta && Array.isArray(impMeta.unlockedAchievements) && impMeta.unlockedAchievements.length) {
-        const merged = new Set([...(Array.isArray(appMeta.unlockedAchievements) ? appMeta.unlockedAchievements : []), ...impMeta.unlockedAchievements]);
-        appMeta.unlockedAchievements = Array.from(merged);
-        try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
-        changed = true;
+      const importBtn = document.querySelector('#import-confirm-modal button[onclick*="applyPendingImport"]');
+      const originalText = importBtn ? importBtn.textContent : '';
+      if (importBtn) {
+        importBtn.disabled = true;
+        importBtn.textContent = 'Importiere...';
       }
-      if (addW && addW.length) {
-        workouts = [...addW, ...workouts];
-        appMeta.clearedByUser = false;
-        try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
-        sortWorkouts();
-        const savedOk = persistWorkouts();
-        if (!savedOk) {
-          showToast('⚠️ Speicher voll — nicht alle Workouts konnten gesichert werden');
+      try {
+        const { workouts: addW, friends: addF, settings: impS, appMeta: impMeta } = pendingImportPayload;
+        let changed = false;
+        if (impMeta && Array.isArray(impMeta.unlockedAchievements) && impMeta.unlockedAchievements.length) {
+          const merged = new Set([...(Array.isArray(appMeta.unlockedAchievements) ? appMeta.unlockedAchievements : []), ...impMeta.unlockedAchievements]);
+          appMeta.unlockedAchievements = Array.from(merged);
+          try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
+          changed = true;
         }
-        changed = true;
-      }
-      if (addF && addF.length) {
-        addF.forEach(f => {
-          const idx = friendPrs.findIndex(x => x.name.toLowerCase() === f.name.toLowerCase());
-          if (idx >= 0) {
-            const cur = friendPrs[idx];
-            const isBetterPr = f.rounds > cur.rounds || (f.rounds === cur.rounds && (f.bestTime ?? Infinity) < (cur.bestTime ?? Infinity));
-            friendPrs[idx] = {
-              id: cur.id,
-              name: f.name,
-              rounds: isBetterPr ? f.rounds : cur.rounds,
-              bestTime: isBetterPr ? f.bestTime : cur.bestTime,
-              date: isBetterPr ? (f.date || cur.date) : cur.date,
-              weeklyRounds: Math.max(cur.weeklyRounds || 0, f.weeklyRounds || 0),
-              streak: Math.max(cur.streak || 0, f.streak || 0),
-              bestStreak: Math.max(cur.bestStreak || 0, f.bestStreak || 0),
-              streakMode: f.streakMode || cur.streakMode || 'daily'
-            };
-          } else {
-            friendPrs.unshift(f);
+        if (addW && addW.length) {
+          const sanitizedAddW = [];
+          for (const workout of addW) {
+            const copy = { ...workout };
+            if (copy.afterPhoto && typeof copy.afterPhoto === 'string' && copy.afterPhoto.startsWith('data:image')) {
+              try {
+                if (typeof savePhotoToIdb === 'function' && copy.id != null) {
+                  await savePhotoToIdb(copy.id, copy.afterPhoto);
+                  copy.afterPhotoInIdb = true;
+                  delete copy.afterPhoto;
+                }
+              } catch (photoErr) {
+                console.warn('Foto konnte nicht in IndexedDB gespeichert werden, wird übersprungen:', photoErr);
+                delete copy.afterPhoto;
+              }
+            }
+            sanitizedAddW.push(copy);
           }
-        });
-        saveFriendPrs();
-        changed = true;
+          workouts = [...sanitizedAddW, ...workouts];
+          appMeta.clearedByUser = false;
+          try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
+          sortWorkouts();
+          const savedOk = persistWorkouts();
+          if (!savedOk) {
+            showToast('⚠️ Speicher voll — nicht alle Workouts konnten gesichert werden');
+          }
+          changed = true;
+        }
+        if (addF && addF.length) {
+          addF.forEach(f => {
+            const idx = friendPrs.findIndex(x => x.name.toLowerCase() === f.name.toLowerCase());
+            if (idx >= 0) {
+              const cur = friendPrs[idx];
+              const isBetterPr = f.rounds > cur.rounds || (f.rounds === cur.rounds && (f.bestTime ?? Infinity) < (cur.bestTime ?? Infinity));
+              friendPrs[idx] = {
+                id: cur.id,
+                name: f.name,
+                rounds: isBetterPr ? f.rounds : cur.rounds,
+                bestTime: isBetterPr ? f.bestTime : cur.bestTime,
+                date: isBetterPr ? (f.date || cur.date) : cur.date,
+                weeklyRounds: Math.max(cur.weeklyRounds || 0, f.weeklyRounds || 0),
+                streak: Math.max(cur.streak || 0, f.streak || 0),
+                bestStreak: Math.max(cur.bestStreak || 0, f.bestStreak || 0),
+                streakMode: f.streakMode || cur.streakMode || 'daily'
+              };
+            } else {
+              friendPrs.unshift(f);
+            }
+          });
+          saveFriendPrs();
+          changed = true;
+        }
+        if (impS && Object.keys(impS).length) {
+          settings = { ...settings, ...impS };
+          lastConfirmedNickname = settings.nickname || '';
+          try { localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings)); } catch (e) {}
+          applyTheme();
+          updateSettingsUI();
+          changed = true;
+        }
+        pendingImportPayload = null;
+        const modal = document.getElementById('import-confirm-modal');
+        if (modal) {
+          modal.classList.add('hidden');
+          modal.style.display = 'none';
+        }
+        if (changed) { refreshAllViews(); showToast('Backup erfolgreich importiert!'); }
+      } catch (err) {
+        console.error('Import fehlgeschlagen:', err);
+        showToast('Import fehlgeschlagen: ' + (err?.message || 'Unbekannter Fehler'));
+      } finally {
+        if (importBtn) {
+          importBtn.disabled = false;
+          importBtn.textContent = originalText || 'Importieren';
+        }
       }
-      if (impS && Object.keys(impS).length) {
-        settings = { ...settings, ...impS };
-        lastConfirmedNickname = settings.nickname || '';
-        try { localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings)); } catch (e) {}
-        applyTheme();
-        updateSettingsUI();
-        changed = true;
-      }
-      pendingImportPayload = null;
-      document.getElementById('import-confirm-modal').classList.add('hidden');
-      if (changed) { refreshAllViews(); showToast('Backup erfolgreich importiert!'); }
     }
 
     /* ---------- CSV Export ---------- */

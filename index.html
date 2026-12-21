@@ -1642,16 +1642,7 @@
       workoutTemplate: { id: 'cora_classic', name: 'Cora (Classic)', isClassic: true, exercises: [{ id: 'pullups', reps: 5 }, { id: 'pushups', reps: 10 }, { id: 'air_squats', reps: 15 }] }
     };
 
-    const SEED_RAW = [
-      { id: 'w1', date: '2026-10-12', title: 'Cora — Baseline Benchmark', mode: 'fortime', rpe: 9, notes: 'Baseline Test',
-        splits: [58,60,61,62,63,64,65,66,67,68,69,70,71,72,70,69,68,67,68,66] },
-      { id: 'w2', date: '2026-11-11', title: 'Cora — Sub-20 Angriff', mode: 'fortime', rpe: 9, notes: 'Erstmals unter 20 Min',
-        splits: [56,57,57,58,58,59,59,60,60,61,61,61,61,60,60,60,59,59,58,58] },
-      { id: 'w3', date: '2026-11-28', title: 'Cora — 21 Runden AMRAP PR', mode: 'amrap', rpe: 10, notes: '21 Runden PR',
-        splits: [52,53,53,54,54,55,55,55,56,56,56,56,56,56,56,56,56,55,55,55,54] },
-      { id: 'w4', date: '2026-12-06', title: 'Cora — All-Time Speed PR', mode: 'fortime', rpe: 10, notes: 'Bestzeit',
-        splits: [48,51,52,52,53,53,54,54,54,55,55,55,55,55,54,54,54,54,53,53] }
-    ];
+    const SEED_RAW = [];
 
     function buildSeedWorkouts() {
       return SEED_RAW.map(s => ({
@@ -2321,7 +2312,7 @@
       showToast('Session gelöscht');
     }
     function restoreDemoWorkouts() {
-      workouts = buildSeedWorkouts();
+      workouts = [];
       appMeta.clearedByUser = false;
       try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
       sortWorkouts();
@@ -4356,6 +4347,7 @@
       if (!s || typeof s !== 'object') return null;
       const out = {};
       if (s.theme === 'light' || s.theme === 'dark') out.theme = s.theme;
+      if (s.lang === 'en' || s.lang === 'de') out.lang = s.lang;
       if (typeof s.nickname === 'string') out.nickname = s.nickname.trim().slice(0, 24);
       if (typeof s.avatarDataUrl === 'string' && s.avatarDataUrl.length < 300000 && PHOTO_RE.test(s.avatarDataUrl)) out.avatarDataUrl = s.avatarDataUrl;
       if (s.wodMode === 'amrap' || s.wodMode === 'fortime') out.wodMode = s.wodMode;
@@ -4383,6 +4375,7 @@
       try { if (typeof hydratePhotosFromIdb === 'function') await hydratePhotosFromIdb(); } catch (e) {}
       const safeSettings = {
         theme: settings.theme,
+        lang: settings.lang,
         nickname: settings.nickname,
         avatarDataUrl: settings.avatarDataUrl,
         wodMode: settings.wodMode,
@@ -4408,7 +4401,8 @@
         exportedAt: new Date().toISOString(),
         workouts,
         friendPrs,
-        settings: safeSettings
+        settings: safeSettings,
+        appMeta: { unlockedAchievements: Array.isArray(appMeta.unlockedAchievements) ? appMeta.unlockedAchievements : [] }
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -4464,8 +4458,14 @@
     }
     function applyPendingImport() {
       if (!pendingImportPayload) return;
-      const { workouts: addW, friends: addF, settings: impS } = pendingImportPayload;
+      const { workouts: addW, friends: addF, settings: impS, appMeta: impMeta } = pendingImportPayload;
       let changed = false;
+      if (impMeta && Array.isArray(impMeta.unlockedAchievements) && impMeta.unlockedAchievements.length) {
+        const merged = new Set([...(Array.isArray(appMeta.unlockedAchievements) ? appMeta.unlockedAchievements : []), ...impMeta.unlockedAchievements]);
+        appMeta.unlockedAchievements = Array.from(merged);
+        try { localStorage.setItem(STORAGE_KEY_META, JSON.stringify(appMeta)); } catch (e) {}
+        changed = true;
+      }
       if (addW && addW.length) {
         workouts = [...addW, ...workouts];
         appMeta.clearedByUser = false;

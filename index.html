@@ -2771,10 +2771,15 @@
 
     function updatePrimaryBtn() {
       const done = wodTimer.splits.length;
-      const next = done + 1;
+      const current = done + 1;
+      const next = current + 1;
       const titleEl = document.getElementById('primary-btn-title');
       const subEl = document.getElementById('primary-btn-sub');
-      if (titleEl) titleEl.textContent = `RUNDE ${next} STARTEN`;
+      if (titleEl) {
+        titleEl.textContent = (wodTimer.mode === 'fortime' && current >= FOR_TIME_ROUNDS)
+          ? 'WOD BEENDEN'
+          : `RUNDE ${next} STARTEN`;
+      }
       if (subEl) {
         subEl.textContent = done > 0
           ? `Runde ${done} beendet · Kreis tippen / Leertaste`

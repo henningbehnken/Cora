@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" class="dark">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -727,6 +727,23 @@
 
     <!-- TAB 5: SETUP -->
     <section id="tab-setup" class="hidden space-y-4">
+      <div class="bg-boxCard border border-slate-800 rounded-3xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-black uppercase tracking-wider text-volt" data-i18n-label="lang-heading">🌐 Language / Sprache</h2>
+          <span class="text-[10px] text-slate-400" id="lang-status-badge">English (Default)</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-lang-en" type="button" onclick="setAppLanguage('en')"
+            class="px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-volt/15 border-volt text-volt">
+            🇬🇧 English
+          </button>
+          <button id="btn-lang-de" type="button" onclick="setAppLanguage('de')"
+            class="px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-boxBg border-slate-700 text-slate-300">
+            🇩🇪 Deutsch
+          </button>
+        </div>
+      </div>
+
       <div class="bg-boxCard border border-slate-800 rounded-3xl p-4 space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-black uppercase tracking-wider text-volt">🪪 Athleten-Profil</h2>
@@ -2229,7 +2246,7 @@
         if (!priority && window.speechSynthesis.speaking) return;
         if (priority) window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'de-DE';
+        u.lang = (typeof settings !== 'undefined' && settings.lang === 'de') ? 'de-DE' : 'en-US';
         u.rate = 1.06;
         window.speechSynthesis.speak(u);
       } catch (e) {}
@@ -5127,6 +5144,279 @@
         }
       });
     });
+  </script>
+
+  <script id="cora-i18n-engine">
+    (function () {
+      const STORAGE_LANG_KEY = 'cora_app_lang';
+      const DE_TO_EN = {
+        // Navigation & Header
+        'Timer': 'Timer',
+        'Dashboard': 'Dashboard',
+        'Coach': 'Coach',
+        'Verlauf': 'History',
+        'Setup': 'Setup',
+        'Einstellungen': 'Settings',
+        'Übersicht': 'Overview',
+        'Athleten-Profil': 'Athlete Profile',
+        'Für Leaderboard & Report': 'For Leaderboard & Report',
+        'Profilbild': 'Profile Picture',
+        'Quadratisch 160×160 px (JPEG) · für Header & Leaderboard': 'Square 160×160 px (JPEG) · for header & leaderboard',
+        'Foto wählen': 'Choose photo',
+        'Entfernen': 'Remove',
+        'Dein Athleten-Nickname': 'Your Athlete Nickname',
+        'z.B. IronMike, BeastMode': 'e.g. IronMike, BeastMode',
+        'Körperparameter (Kalorien & BMR)': 'Body Parameters (Calories & BMR)',
+        'Nur lokal gespeichert': 'Stored locally only',
+        'Alter': 'Age',
+        'Gewicht (kg)': 'Weight (kg)',
+        'Größe (cm)': 'Height (cm)',
+        'Geschlecht': 'Sex',
+        'Männlich': 'Male',
+        'Weiblich': 'Female',
+        'Grundumsatz:': 'Basal Metabolic Rate:',
+        'Gespeicherte Ergebnisse': 'Saved Results',
+        'Alle löschen': 'Delete All',
+        'Löschen': 'Delete',
+        'Abbrechen': 'Cancel',
+        'Bestätigen': 'Confirm',
+        'Speichern': 'Save',
+        'Schließen': 'Close',
+        'Zurücksetzen': 'Reset',
+        'Exportieren': 'Export',
+        'Importieren': 'Import',
+        'Daten exportieren': 'Export data',
+        'Daten importieren': 'Import data',
+        'Sprache': 'Language',
+        'Darstellung': 'Appearance',
+        'Audio & Voice Coach': 'Audio & Voice Coach',
+        'Soundeffekte': 'Sound effects',
+        'Voice Coach': 'Voice Coach',
+        'Aktiv': 'Active',
+        'Inaktiv': 'Inactive',
+        'Ein': 'On',
+        'Aus': 'Off',
+
+        // Timer & Controls
+        'Bereit': 'Ready',
+        'Läuft': 'Running',
+        'Pausiert': 'Paused',
+        'Fertig': 'Done',
+        'Start': 'Start',
+        'Pause': 'Pause',
+        'Weiter': 'Resume',
+        'Beenden': 'Finish',
+        'Runde +1': 'Round +1',
+        'Rückgängig': 'Undo',
+        'Runde': 'Round',
+        'Runden': 'Rounds',
+        'Gesamtzeit': 'Total Time',
+        'Zielzeit': 'Target Time',
+        'Durchschnitt': 'Average',
+        'Beste Runde': 'Best Round',
+        'Langsamste Runde': 'Slowest Round',
+        'Letzte Runde': 'Last Round',
+        'Fortschritt': 'Progress',
+        'Kalorien': 'Calories',
+        'Wiederholungen': 'Reps',
+        'Pace': 'Pace',
+        'Split': 'Split',
+        'Zeit': 'Time',
+        'Datum': 'Date',
+        'Ergebnis': 'Result',
+        'Ergebnisse': 'Results',
+        'Notiz': 'Note',
+        'Notizen': 'Notes',
+        'Training starten': 'Start workout',
+        'Training beenden': 'Finish workout',
+        'Session speichern': 'Save session',
+        'Session verwerfen': 'Discard session',
+        'Diese Session wirklich löschen?': 'Delete this session?',
+        'Diesen Freund aus dem Leaderboard entfernen?': 'Remove this friend from the leaderboard?',
+
+        // Dashboard / Stats / Achievements
+        'Trainingsverlauf': 'Workout History',
+        'Keine Sessions gespeichert': 'No sessions saved yet',
+        'Noch keine Daten': 'No data yet',
+        'Persönliche Bestleistung': 'Personal Best',
+        'Bestleistung': 'Personal Best',
+        'Durchschnittszeit': 'Average Time',
+        'Erfolge': 'Achievements',
+        'Abzeichen': 'Badges',
+        'Freigeschaltet': 'Unlocked',
+        'Gesperrt': 'Locked',
+        'Freunde': 'Friends',
+        'Freund hinzufügen': 'Add friend',
+        'Leaderboard': 'Leaderboard',
+        'Woche': 'Week',
+        'Monat': 'Month',
+        'Jahr': 'Year',
+        'Alle': 'All',
+        'Heute': 'Today',
+        'Gestern': 'Yesterday',
+        'Statistik': 'Statistics',
+        'Statistiken': 'Statistics',
+        'Trend': 'Trend',
+        'Konsistenz': 'Consistency',
+        'Intensität': 'Intensity',
+        'Leistung': 'Performance',
+        'Kategorie': 'Category',
+        'Stufe': 'Level',
+        'Rang': 'Rank',
+        'Platz': 'Rank',
+
+        // Coach tips
+        'Letzte Squats der Runde, Blick schon Richtung Stange!': 'Last squats of the round, eyes already on the bar!',
+        'Kein Stehenbleiben oben, sofort weiter in die nächste Runde!': 'No resting at the top, move straight into the next round!',
+        'Fast geschafft, sauber fertig machen und direkt wieder hoch!': 'Almost done, finish clean and get right back up!',
+        'Zieh leicht an, du liegst etwas über deiner Zielzeit.': 'Pick it up slightly, you are a bit over your target time.',
+        'Kurze Pause halten, zwei tiefe Atemzüge und weiter!': 'Keep the break short, two deep breaths and go!',
+
+        // Modals
+        'Zusammenfassung': 'Summary',
+        'Workout beendet': 'Workout finished',
+        'Möchtest du das Workout jetzt beenden?': 'Do you want to finish the workout now?',
+        'Alle Ergebnisse zurücksetzen?': 'Reset all results?',
+        'Import bestätigen': 'Confirm import',
+        'Download': 'Download',
+        'Teilen': 'Share',
+        'Kopieren': 'Copy',
+        'Kopiert!': 'Copied!',
+        'Ja': 'Yes',
+        'Nein': 'No',
+        'Fehler': 'Error',
+        'Warnung': 'Warning',
+        'Hinweis': 'Note'
+      };
+
+      const EN_TO_DE = {};
+      Object.keys(DE_TO_EN).forEach((de) => {
+        const en = DE_TO_EN[de];
+        if (en && en !== de && !EN_TO_DE[en]) EN_TO_DE[en] = de;
+      });
+
+      function getCurrentLang() {
+        try {
+          if (typeof settings !== 'undefined' && (settings.lang === 'en' || settings.lang === 'de')) {
+            return settings.lang;
+          }
+          const saved = localStorage.getItem(STORAGE_LANG_KEY);
+          if (saved === 'en' || saved === 'de') return saved;
+        } catch (e) {}
+        return 'en';
+      }
+
+      function translateText(text, targetLang) {
+        if (!text) return text;
+        const trimmed = text.trim();
+        if (!trimmed) return text;
+        const map = targetLang === 'en' ? DE_TO_EN : EN_TO_DE;
+        if (Object.prototype.hasOwnProperty.call(map, trimmed)) {
+          return text.replace(trimmed, map[trimmed]);
+        }
+        return text;
+      }
+
+      function walkAndTranslate(root, targetLang) {
+        if (!root) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+          acceptNode: (node) => {
+            const p = node.parentNode;
+            if (!p) return NodeFilter.FILTER_REJECT;
+            const tag = p.tagName ? p.tagName.toLowerCase() : '';
+            if (tag === 'script' || tag === 'style' || tag === 'textarea') return NodeFilter.FILTER_REJECT;
+            if (p.id === 'btn-lang-en' || p.id === 'btn-lang-de' || p.id === 'lang-status-badge') return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        let node;
+        while ((node = walker.nextNode())) {
+          const next = translateText(node.nodeValue, targetLang);
+          if (next !== node.nodeValue) node.nodeValue = next;
+        }
+        const attrs = ['placeholder', 'title', 'aria-label', 'alt'];
+        const els = root.querySelectorAll ? root.querySelectorAll('[placeholder],[title],[aria-label],[alt]') : [];
+        els.forEach((el) => {
+          attrs.forEach((attr) => {
+            const val = el.getAttribute(attr);
+            if (val) {
+              const next = translateText(val, targetLang);
+              if (next !== val) el.setAttribute(attr, next);
+            }
+          });
+        });
+      }
+
+      function updateLangButtons(lang) {
+        const enBtn = document.getElementById('btn-lang-en');
+        const deBtn = document.getElementById('btn-lang-de');
+        const badge = document.getElementById('lang-status-badge');
+        if (enBtn && deBtn) {
+          if (lang === 'en') {
+            enBtn.className = 'px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-volt/15 border-volt text-volt';
+            deBtn.className = 'px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-boxBg border-slate-700 text-slate-300';
+          } else {
+            deBtn.className = 'px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-volt/15 border-volt text-volt';
+            enBtn.className = 'px-3 py-2.5 rounded-2xl border text-xs font-black transition active:scale-95 bg-boxBg border-slate-700 text-slate-300';
+          }
+        }
+        if (badge) badge.textContent = lang === 'en' ? 'English (Default)' : 'Deutsch (Aktiv)';
+      }
+
+      let applying = false;
+      window.applyAppLanguage = function (lang) {
+        const target = lang === 'de' ? 'de' : 'en';
+        document.documentElement.setAttribute('lang', target);
+        updateLangButtons(target);
+        if (applying) return;
+        applying = true;
+        try {
+          walkAndTranslate(document.body, target);
+        } finally {
+          applying = false;
+        }
+      };
+
+      window.setAppLanguage = function (lang) {
+        const target = lang === 'de' ? 'de' : 'en';
+        try { localStorage.setItem(STORAGE_LANG_KEY, target); } catch (e) {}
+        if (typeof settings !== 'undefined') {
+          settings.lang = target;
+          if (typeof saveSettings === 'function') {
+            try { saveSettings(); } catch (e) {}
+          }
+        }
+        window.applyAppLanguage(target);
+      };
+
+      // Wrap confirm() so localized prompts stay in the active language
+      const origConfirm = window.confirm.bind(window);
+      window.confirm = function (msg) {
+        return origConfirm(translateText(String(msg || ''), getCurrentLang()));
+      };
+
+      let observerTimer = null;
+      const startI18n = () => {
+        const initialLang = getCurrentLang();
+        if (typeof settings !== 'undefined' && !settings.lang) settings.lang = initialLang;
+        window.applyAppLanguage(initialLang);
+
+        const obs = new MutationObserver(() => {
+          if (applying) return;
+          clearTimeout(observerTimer);
+          observerTimer = setTimeout(() => {
+            window.applyAppLanguage(getCurrentLang());
+          }, 80);
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startI18n);
+      } else {
+        startI18n();
+      }
+    })();
   </script>
 </body>
 </html>

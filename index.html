@@ -4506,20 +4506,43 @@
           changed = true;
         }
         if (addW && addW.length) {
+          const savePhotoSafe = async (key, dataUrl) => {
+            if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return false;
+            if (typeof savePhotoToIdb !== 'function') {
+              console.warn('savePhotoToIdb ist nicht definiert – Foto wird übersprungen.');
+              return false;
+            }
+            try {
+              await savePhotoToIdb(key, dataUrl);
+              return true;
+            } catch (photoErr) {
+              console.warn('Foto konnte nicht in IndexedDB gespeichert werden, wird übersprungen:', photoErr);
+              return false;
+            }
+          };
           const sanitizedAddW = [];
           for (const workout of addW) {
             const copy = { ...workout };
-            if (copy.afterPhoto && typeof copy.afterPhoto === 'string' && copy.afterPhoto.startsWith('data:image')) {
-              try {
-                if (typeof savePhotoToIdb === 'function' && copy.id != null) {
-                  await savePhotoToIdb(copy.id, copy.afterPhoto);
-                  copy.afterPhotoInIdb = true;
-                  delete copy.afterPhoto;
-                }
-              } catch (photoErr) {
-                console.warn('Foto konnte nicht in IndexedDB gespeichert werden, wird übersprungen:', photoErr);
-                delete copy.afterPhoto;
+            // Vorher-Foto auslagern
+            if (copy.beforePhoto) {
+              if (copy.id != null) {
+                const saved = await savePhotoSafe(`${copy.id}_before`, copy.beforePhoto);
+                if (saved) copy.hasBeforePhotoIdb = true;
               }
+              delete copy.beforePhoto;
+            }
+            // Nachher-Foto auslagern (Key & Flag korrigiert)
+            if (copy.afterPhoto) {
+              if (copy.id != null) {
+                const saved = await savePhotoSafe(`${copy.id}_after`, copy.afterPhoto);
+                if (saved) copy.hasAfterPhotoIdb = true;
+              }
+              delete copy.afterPhoto;
+            }
+            // Altes falsches Flag bereinigen, falls vorhanden
+            if (copy.afterPhotoInIdb) {
+              copy.hasAfterPhotoIdb = true;
+              delete copy.afterPhotoInIdb;
             }
             sanitizedAddW.push(copy);
           }
@@ -5063,7 +5086,8 @@
           const p = await loadPhotoFromIdb(`${w.id}_before`);
           if (p) { w.beforePhoto = p; changed = true; }
         }
-        if (!w.afterPhoto && w.hasAfterPhotoIdb) {
+        if (!w.afterPhoto && (w.hasAfterPhotoIdb || w.afterPhotoInIdb)) {
+          if (w.afterPhotoInIdb) { w.hasAfterPhotoIdb = true; delete w.afterPhotoInIdb; }
           const p = await loadPhotoFromIdb(`${w.id}_after`);
           if (p) { w.afterPhoto = p; changed = true; }
         }
